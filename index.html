@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Wall Fit</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Wall Fit">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#101418">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+  :root { --bg: #101418; --card: #1b2127; --chip: #262e36; --text: #f2f5f7; --muted: #9aa6b0; --accent: #5fd0b5; --ink: #06231c; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  body { max-width: 560px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 10px) 16px calc(env(safe-area-inset-bottom) + 20px); }
+  button, select, input { font: inherit; color: inherit; }
+  button { cursor: pointer; border: 0; -webkit-user-select: none; user-select: none; }
+  button:disabled { opacity: .45; }
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+  h1 { font-size: 24px; margin: 0; }
+  .muted { color: var(--muted); } .small { font-size: 13px; }
+  .btn { display: block; width: 100%; min-height: 50px; border-radius: 15px; font-weight: 700; background: var(--chip); padding: 12px; }
+  .btn.main { background: var(--accent); color: var(--ink); }
+  .pill { background: var(--chip); border-radius: 999px; padding: 9px 14px; font-weight: 600; font-size: 14px; }
+  .empty { text-align: center; padding: 12vh 8px 0; }
+  .empty svg { width: 190px; height: auto; margin-bottom: 18px; }
+  .empty p { margin: 6px 0 22px; }
+
+  .stage { display: flex; justify-content: center; }
+  .phone { position: relative; border-radius: 30px; overflow: hidden; background: #000; box-shadow: 0 0 0 5px #2b343d; touch-action: none; margin: 6px 0 12px; }
+  .phone canvas { display: block; width: 100%; height: 100%; }
+  .clock { position: absolute; left: 0; right: 0; top: 8.5%; text-align: center; color: #fff; pointer-events: none; text-shadow: 0 1px 8px rgba(0,0,0,.45); line-height: 1.05; }
+  .clock span { display: block; font-size: 12px; font-weight: 600; } .clock b { font-size: 46px; }
+  .seg { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--card); border-radius: 14px; padding: 4px; gap: 4px; margin-bottom: 10px; }
+  .seg button { background: none; border-radius: 11px; padding: 10px 2px; font-weight: 600; font-size: 14.5px; color: var(--muted); }
+  .seg button.on { background: var(--chip); color: var(--text); }
+  .row { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+  .row input[type=range] { flex: 1; min-width: 90px; accent-color: var(--accent); height: 34px; }
+  .sw { width: 34px; height: 34px; border-radius: 50%; border: 2px solid #55616c; padding: 0; } .sw.on { box-shadow: 0 0 0 3px var(--accent); }
+  input[type=color] { width: 44px; height: 36px; border: 0; background: none; padding: 0; }
+  .strip { display: flex; gap: 8px; overflow-x: auto; padding: 5px 3px 10px; }
+  .strip button { flex: none; width: 46px; height: 92px; border-radius: 9px; overflow: hidden; padding: 0; background: var(--card); position: relative; }
+  .strip button.on { box-shadow: 0 0 0 3px var(--accent); }
+  .strip canvas { width: 100%; height: 100%; display: block; }
+  .strip .add { font-size: 26px; color: var(--accent); }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 14px; }
+  select { background: var(--card); border: 0; border-radius: 11px; padding: 10px; font-size: 14px; max-width: 70%; }
+  .sheet { position: fixed; inset: 0; z-index: 10; background: rgba(0,0,0,.6); display: flex; align-items: flex-end; }
+  .sheet > div { width: 100%; max-width: 560px; margin: 0 auto; background: var(--card); border-radius: 24px 24px 0 0; padding: 22px 18px calc(env(safe-area-inset-bottom) + 20px); }
+  .sheet h2 { margin: 0 0 6px; font-size: 20px; } .sheet .btn { margin-top: 10px; }
+  .bar { height: 8px; border-radius: 4px; background: var(--chip); overflow: hidden; margin: 14px 0; } .bar i { display: block; height: 100%; width: 0; background: var(--accent); }
+  .toast { position: fixed; left: 16px; right: 16px; top: calc(env(safe-area-inset-top) + 10px); z-index: 20; background: var(--text); color: var(--bg); padding: 12px 14px; border-radius: 12px; font-weight: 600; text-align: center; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<div class="top"><h1>Wall Fit</h1><button class="pill" id="clear" hidden>Clear all</button></div>
+<input type="file" id="files" accept="image/*" multiple hidden>
+
+<div class="empty" id="empty">
+  <svg viewBox="0 0 190 120" aria-hidden="true"><rect x="4" y="12" width="150" height="86" rx="8" fill="#262e36"/><path d="M4 80 L48 42 L78 70 L104 48 L154 88 V90 a8 8 0 0 1 -8 8 H12 a8 8 0 0 1 -8 -8z" fill="#3c4954"/><circle cx="120" cy="34" r="9" fill="#5fd0b5"/><rect x="62" y="4" width="47" height="102" rx="9" fill="none" stroke="#5fd0b5" stroke-width="4"/></svg>
+  <h2 style="margin:0">Desktop pictures, iPhone size</h2>
+  <p class="muted">Add as many as you like. Each one is fitted to your screen, and you can move it before saving.</p>
+  <button class="btn main" id="pick">Add pictures</button>
+  <p class="muted small" style="margin-top:14px">Pictures stay on this phone. Nothing is uploaded.</p>
+</div>
+
+<div id="editor" hidden>
+  <div class="strip" id="strip"></div>
+  <div class="stage"><div class="phone" id="phone"><canvas id="cv"></canvas><div class="clock" id="clock"><span id="cDate"></span><b id="cTime"></b></div></div></div>
+  <div class="seg" id="modes"><button data-m="fill">Fill screen</button><button data-m="blur">Whole + blur</button><button data-m="color">Whole + colour</button></div>
+  <div class="row" id="colors" hidden></div>
+  <div class="row"><span class="small muted">Zoom</span><input type="range" id="zoom" min="1" max="4" step="0.01" aria-label="Zoom"><button class="pill" id="auto">Auto</button><button class="pill" id="clk">Clock</button></div>
+  <div class="row" style="justify-content:space-between"><span class="small muted" id="info" style="flex:1"></span><button class="pill" id="all">Style for all</button><button class="pill" id="remove">Remove</button></div>
+  <div class="two"><button class="btn" id="saveOne">Save this</button><button class="btn main" id="saveAll"></button></div>
+</div>
+
+<div class="foot"><span class="small muted">Size</span><select id="size" aria-label="iPhone size"></select></div>
+<p class="muted small" style="text-align:center;margin:16px 0 0">Version 1</p>
+
+<div class="sheet" id="sheet" hidden><div>
+  <h2 id="shT"></h2><div class="muted small" id="shS"></div>
+  <div class="bar" id="shBar"><i></i></div>
+  <button class="btn main" id="shSave" hidden></button><button class="btn" id="shClose">Cancel</button>
+</div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const store = { get(k, d) { try { const v = localStorage.getItem('wf-' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('wf-' + k, JSON.stringify(v)); } catch (e) {} } };
+let tt; function toast(m) { $('toast').textContent = m; $('toast').classList.add('show'); clearTimeout(tt); tt = setTimeout(() => $('toast').classList.remove('show'), 3200); }
+const mk = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; };
+const g2 = c => { const g = c.getContext('2d', { willReadFrequently: false }); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; return g; };
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+/* ---- output size ---- */
+const DPR = window.devicePixelRatio || 1;
+const MINE = [Math.round(Math.min(screen.width, screen.height) * DPR), Math.round(Math.max(screen.width, screen.height) * DPR)];
+const SIZES = [['auto', 'This phone · ' + MINE.join(' × ')], ['1320x2868', '16/17 Pro Max'], ['1206x2622', '16 Pro, 17, 17 Pro'], ['1260x2736', 'iPhone Air'], ['1290x2796', '14/15 Pro Max, 15/16 Plus'],
+  ['1179x2556', '14 Pro, 15, 15 Pro, 16'], ['1284x2778', '12/13 Pro Max, 14 Plus'], ['1170x2532', '12, 13, 14, 16e'], ['1242x2688', 'XS Max, 11 Pro Max'], ['1125x2436', 'X, XS, 11 Pro'], ['828x1792', 'XR, 11'], ['750x1334', 'SE, 8']];
+let SIZE = store.get('size', 'auto'); if (!SIZES.some(s => s[0] === SIZE)) SIZE = 'auto';
+const out = () => SIZE === 'auto' ? MINE : SIZE.split('x').map(Number);
+$('size').innerHTML = SIZES.map(([v, l]) => `<option value="${v}">${v === 'auto' ? l : l + ' · ' + v.replace('x', ' × ')}</option>`).join('');
+$('size').value = SIZE;
+$('size').onchange = () => { SIZE = $('size').value; store.set('size', SIZE); items.forEach(i => { if (!i.moved) autoPlace(i); }); layout(); items.forEach(drawThumb); };
+
+/* ---- pictures ----
+   px, py (0 to 1) say where the picture sits in the room it has: 0 = left/top edges together, 1 = right/bottom.
+   This works both when the picture is larger than the screen and when it is smaller. */
+let items = [], cur = 0, showClock = true, nextId = 1;
+const load = url => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = url; });
+async function addFiles(files) {
+  const list = [...files]; if (!list.length) return;
+  let bad = 0; const first = items.length;
+  for (let n = 0; n < list.length; n++) {
+    if (list.length > 3) toast('Adding ' + (n + 1) + ' of ' + list.length + '…');
+    const url = URL.createObjectURL(list[n]);
+    try {
+      const im = await load(url), w = im.naturalWidth, h = im.naturalHeight; if (!w || !h) throw 0;
+      const k = Math.min(1, 480 / Math.max(w, h)), small = mk(w * k, h * k); g2(small).drawImage(im, 0, 0, small.width, small.height);   // small copy: thumbnails, blur, colours
+      const it = { id: nextId++, url, name: (list[n].name || 'wallpaper').replace(/\.[^.]+$/, ''), w, h, small, mode: 'fill', z: 1, px: .5, py: .5, moved: false, color: edgeColor(small) };
+      it.autoColor = it.color; autoPlace(it); items.push(it);
+    } catch (e) { bad++; URL.revokeObjectURL(url); }
+  }
+  toast(bad ? bad + (bad === 1 ? ' file' : ' files') + ' could not be opened' : list.length + (list.length === 1 ? ' picture added' : ' pictures added'));
+  if (items.length > first) cur = first;
+  refresh();
+}
+$('files').onchange = () => { addFiles($('files').files).finally(() => { $('files').value = ''; }); };
+$('pick').onclick = () => $('files').click();
+
+const baseScale = (it, W, H) => it.mode === 'fill' ? Math.max(W / it.w, H / it.h) : Math.min(W / it.w, H / it.h);
+function place(it, W, H) { const s = baseScale(it, W, H) * it.z, w = it.w * s, h = it.h * s; return { s, w, h, x: (W - w) * it.px, y: (H - h) * it.py }; }
+
+// Finds the most detailed part of the picture and puts the screen there (slightly preferring the middle).
+function autoPlace(it) {
+  it.z = 1; it.px = it.py = .5; it.moved = false;
+  if (it.mode !== 'fill') return;
+  const [W, H] = out(), p = place(it, W, H), c = it.small, d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, w = c.width, h = c.height;
+  const lum = (x, y) => { const i = (y * w + x) * 4; return d[i] * .3 + d[i + 1] * .59 + d[i + 2] * .11; };
+  const alongX = p.w - W > p.h - H, n = alongX ? w : h, e = new Float64Array(n);
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) e[alongX ? x : y] += Math.abs(lum(x + 1, y) - lum(x - 1, y)) + Math.abs(lum(x, y + 1) - lum(x, y - 1));
+  const win = Math.max(1, Math.round(n * (alongX ? W / p.w : H / p.h))), room = n - win; if (room < 2) return;
+  let sum = 0; for (let i = 0; i < win; i++) sum += e[i];
+  const v = []; let b = 0;
+  for (let i = 0; i <= room; i++) { v.push(sum * (1 - .25 * Math.abs(i / room - .5) * 2)); if (v[i] > v[b]) b = i; sum += (e[i + win] || 0) - e[i]; }
+  let lo = b, hi = b; while (lo > 0 && v[lo - 1] >= v[b] * .93) lo--; while (hi < room && v[hi + 1] >= v[b] * .93) hi++;   // nearly as good on both sides: take the middle, so the subject is centred
+  const at = (lo + hi) / 2;
+  if (alongX) it.px = at / room; else it.py = at / room;
+}
+function edgeColor(c) {
+  const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, w = c.width, h = c.height, t = [0, 0, 0]; let n = 0;
+  for (let x = 0; x < w; x++) for (const y of [0, 1, h - 2, h - 1]) { if (y < 0) continue; const i = (y * w + x) * 4; t[0] += d[i]; t[1] += d[i + 1]; t[2] += d[i + 2]; n++; }
+  return '#' + t.map(v => Math.round(v / n).toString(16).padStart(2, '0')).join('');
+}
+// Soft blurred copy that covers the screen. Safari has no canvas blur filter, so it is worked out here on a tiny copy.
+function blurred(it, W, H) {
+  const key = Math.round(W / H * 1000); if (it.blur && it.blurKey === key) return it.blur;
+  const h = 96, w = Math.max(8, Math.round(h * W / H)), c = mk(w, h), g = g2(c), s = Math.max(w / it.w, h / it.h) * 1.15;
+  g.drawImage(it.small, (w - it.w * s) / 2, (h - it.h * s) / 2, it.w * s, it.h * s);
+  const im = g.getImageData(0, 0, w, h), d = im.data, r = 5, tmp = new Float32Array(w * h);
+  for (let ch = 0; ch < 3; ch++) for (let pass = 0; pass < 3; pass++) {
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let a = 0; for (let k = -r; k <= r; k++) a += d[(y * w + clamp(x + k, 0, w - 1)) * 4 + ch]; tmp[y * w + x] = a / (2 * r + 1); }
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let a = 0; for (let k = -r; k <= r; k++) a += tmp[clamp(y + k, 0, h - 1) * w + x]; d[(y * w + x) * 4 + ch] = a / (2 * r + 1) * (pass === 2 ? .82 : 1); }
+  }
+  g.putImageData(im, 0, 0); it.blur = c; it.blurKey = key; return c;
+}
+// Draws one picture at W x H. The preview, the thumbnails and the saved file all use this, so they match.
+function render(c, it, src, W, H, finish) {
+  if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+  const g = g2(c), p = place(it, W, H);
+  if (it.mode === 'fill') g.drawImage(src, p.x, p.y, p.w, p.h);
+  else {
+    if (it.mode === 'blur') g.drawImage(blurred(it, W, H), 0, 0, W, H); else { g.fillStyle = it.color; g.fillRect(0, 0, W, H); }
+    // the picture itself, with its free edges faded into the background
+    const l = mk(W, H), lg = g2(l); lg.drawImage(src, p.x, p.y, p.w, p.h); lg.globalCompositeOperation = 'destination-out';
+    const f = Math.min(p.h, p.w) * .09;
+    const fade = (x0, y0, x1, y1, rx, ry, rw, rh) => { const q = lg.createLinearGradient(x0, y0, x1, y1); q.addColorStop(0, 'rgba(0,0,0,1)'); q.addColorStop(.5, 'rgba(0,0,0,.42)'); q.addColorStop(1, 'rgba(0,0,0,0)'); lg.fillStyle = q; lg.fillRect(rx, ry, rw, rh); };
+    if (p.y > 1) fade(0, p.y, 0, p.y + f, 0, p.y - 1, W, f + 1);
+    if (p.y + p.h < H - 1) fade(0, p.y + p.h, 0, p.y + p.h - f, 0, p.y + p.h - f, W, f + 1);
+    if (p.x > 1) fade(p.x, 0, p.x + f, 0, p.x - 1, 0, f + 1, H);
+    if (p.x + p.w < W - 1) fade(p.x + p.w, 0, p.x + p.w - f, 0, p.x + p.w - f, 0, f + 1, H);
+    g.drawImage(l, 0, 0); l.width = l.height = 1;
+  }
+  if (finish && p.s > 1.15) sharpen(c, p.s);
+}
+// Enlarging softens a picture; this brings the edges back a little (unsharp mask, radius follows the enlargement).
+function sharpen(c, s) {
+  const W = c.width, H = c.height, lo = mk(W / (s * 1.6), H / (s * 1.6)), up = mk(W, H);
+  g2(lo).drawImage(c, 0, 0, lo.width, lo.height); g2(up).drawImage(lo, 0, 0, W, H);
+  const g = c.getContext('2d'), a = g.getImageData(0, 0, W, H), b = up.getContext('2d').getImageData(0, 0, W, H).data, d = a.data, k = clamp((s - 1) * .5, .2, .55);
+  for (let i = 0; i < d.length; i += 4) for (let j = i; j < i + 3; j++) { const q = clamp((d[j] - b[j]) * k, -26, 26); d[j] = d[j] + q; }
+  g.putImageData(a, 0, 0); up.width = up.height = lo.width = lo.height = 1;
+}
+
+/* ---- editor ---- */
+let full = null, fullId = 0, raf = 0;
+const it = () => items[cur];
+function layout() {
+  const [W, H] = out(), h = Math.min(innerHeight * .52, 520), w = h * W / H;
+  $('phone').style.width = w + 'px'; $('phone').style.height = h + 'px'; draw();
+}
+function draw() { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => {
+  const i = it(); if (!i) return;
+  const r = $('phone').getBoundingClientRect(), k = Math.min(DPR, 3);
+  render($('cv'), i, fullId === i.id && full ? full : i.small, Math.round(r.width * k), Math.round(r.height * k), false);
+}); }
+function drawThumb(i) { const c = $('strip').querySelector(`[data-i="${i.id}"] canvas`); if (c) { const [W, H] = out(); render(c, i, i.small, 92, Math.round(92 * H / W), false); } }
+async function openItem(n) {
+  cur = clamp(n, 0, items.length - 1); const i = it(); if (!i) return;
+  $('strip').querySelectorAll('[data-i]').forEach(b => b.classList.toggle('on', Number(b.dataset.i) === i.id));
+  const b = $('strip').querySelector('.on'); if (b) b.scrollIntoView({ block: 'nearest', inline: 'center' });
+  controls(); draw();
+  if (fullId !== i.id) { full = null; fullId = 0; try { const im = await load(i.url); if (it() && it().id === i.id) { full = im; fullId = i.id; draw(); } } catch (e) {} }
+}
+function controls() {
+  const i = it(); if (!i) return;
+  $('modes').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.m === i.mode));
+  $('zoom').value = i.z; $('clk').textContent = showClock ? 'Hide clock' : 'Show clock'; $('clock').hidden = !showClock;
+  $('auto').textContent = i.mode === 'fill' ? 'Auto' : 'Centre';
+  $('colors').hidden = i.mode !== 'color';
+  $('colors').innerHTML = [i.autoColor, '#000000', '#ffffff'].map(c => `<button class="sw ${c === i.color ? 'on' : ''}" data-c="${c}" style="background:${c}" aria-label="Colour ${c}"></button>`).join('') + `<input type="color" value="${i.color}" aria-label="Other colour">`;
+  const [W, H] = out(), s = place(i, W, H).s;
+  $('info').textContent = `${i.w} × ${i.h} → ${W} × ${H}` + (s > 1.05 ? ` · enlarged ${s.toFixed(1)}×` + (s > 3 ? ', may look soft' : '') : '');
+}
+function changed(moved) { const i = it(); if (moved) i.moved = true; controls(); draw(); clearTimeout(changed.t); changed.t = setTimeout(() => drawThumb(i), 120); }
+function refresh() {
+  $('empty').hidden = !!items.length; $('editor').hidden = $('clear').hidden = !items.length;
+  if (!items.length) return;
+  $('strip').innerHTML = `<button class="add" id="addMore" aria-label="Add pictures">+</button>` + items.map((i, n) => `<button data-i="${i.id}" aria-label="Picture ${n + 1}"><canvas></canvas></button>`).join('');
+  $('addMore').onclick = () => $('files').click();
+  $('saveAll').textContent = items.length > 1 ? 'Save all ' + items.length : 'Save to Photos'; $('saveOne').hidden = $('all').hidden = items.length < 2;
+  document.querySelector('.two').style.gridTemplateColumns = items.length > 1 ? '1fr 1fr' : '1fr';
+  layout(); items.forEach(drawThumb); openItem(cur);
+}
+$('strip').addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b) openItem(items.findIndex(i => i.id === Number(b.dataset.i))); });
+$('modes').addEventListener('click', e => { const b = e.target.closest('[data-m]'); if (!b) return; it().mode = b.dataset.m; autoPlace(it()); changed(); });
+$('colors').addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (b) { it().color = b.dataset.c; changed(); } });
+$('colors').addEventListener('input', e => { if (e.target.type === 'color') { it().color = e.target.value; draw(); } });
+$('colors').addEventListener('change', e => { if (e.target.type === 'color') changed(); });
+$('auto').onclick = () => { autoPlace(it()); changed(); };
+$('clk').onclick = () => { showClock = !showClock; controls(); };
+$('all').onclick = () => { const a = it(); items.forEach(i => { if (i === a) return; i.mode = a.mode; if (a.mode === 'color') i.color = a.color === a.autoColor ? i.autoColor : a.color; autoPlace(i); drawThumb(i); }); toast('Style used for all ' + items.length + ' pictures'); };
+$('remove').onclick = () => { URL.revokeObjectURL(it().url); items.splice(cur, 1); full = null; fullId = 0; cur = clamp(cur, 0, Math.max(0, items.length - 1)); refresh(); };
+let sure = 0;
+$('clear').onclick = () => {
+  if (Date.now() - sure > 3500) { sure = Date.now(); $('clear').textContent = 'Tap again'; setTimeout(() => { $('clear').textContent = 'Clear all'; }, 3500); return; }
+  items.forEach(i => URL.revokeObjectURL(i.url)); items = []; cur = 0; full = null; fullId = 0; sure = 0; $('clear').textContent = 'Clear all'; refresh();
+};
+// zoom keeps the same point under (fx, fy), a place in the frame
+function zoomTo(z, fx, fy) {
+  const i = it(), r = $('phone').getBoundingClientRect(), a = place(i, r.width, r.height), u = (fx - a.x) / a.w, v = (fy - a.y) / a.h;
+  i.z = clamp(z, 1, 4); const b = place(i, r.width, r.height);
+  const f = (size, len, frac, at, old) => Math.abs(size - len) < .5 ? old : clamp((at - frac * len) / (size - len), 0, 1);
+  i.px = f(r.width, b.w, u, fx, i.px); i.py = f(r.height, b.h, v, fy, i.py);
+}
+$('zoom').oninput = () => { const r = $('phone').getBoundingClientRect(); zoomTo(Number($('zoom').value), r.width / 2, r.height / 2); changed(true); };
+const pts = new Map(); let pinch = null; const ph = $('phone');
+ph.addEventListener('pointerdown', e => { if (!it()) return; try { ph.setPointerCapture(e.pointerId); } catch (x) {} pts.set(e.pointerId, [e.clientX, e.clientY]); pinch = null; });
+ph.addEventListener('pointermove', e => {
+  const o = pts.get(e.pointerId); if (!o || !it()) return;
+  const i = it(), r = ph.getBoundingClientRect(); pts.set(e.pointerId, [e.clientX, e.clientY]);
+  if (pts.size === 1) {
+    const p = place(i, r.width, r.height);
+    if (Math.abs(r.width - p.w) > .5) i.px = clamp(i.px + (e.clientX - o[0]) / (r.width - p.w), 0, 1);
+    if (Math.abs(r.height - p.h) > .5) i.py = clamp(i.py + (e.clientY - o[1]) / (r.height - p.h), 0, 1);
+  } else {
+    const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+    if (!pinch) pinch = { d, z: i.z };
+    zoomTo(pinch.z * d / Math.max(20, pinch.d), (a[0] + b[0]) / 2 - r.left, (a[1] + b[1]) / 2 - r.top);
+  }
+  changed(true);
+});
+['pointerup', 'pointercancel'].forEach(t => ph.addEventListener(t, e => { pts.delete(e.pointerId); pinch = null; }));
+
+/* ---- saving ----
+   iPhone opens the share sheet only right after a tap, so the pictures are made first, then a second tap saves them. */
+const GROUP = 15; let run = 0, ready = [];
+async function makeOne(i) {
+  const [W, H] = out(), c = mk(W, H), im = await load(i.url); render(c, i, im, W, H, true);
+  const b = await new Promise(r => c.toBlob(r, 'image/jpeg', .95)); c.width = c.height = 1;
+  if (!b) throw new Error('memory');
+  return new File([b], `${i.name.replace(/[^\p{L}\p{N} _-]/gu, '').trim() || 'wallpaper'}_${W}x${H}.jpg`, { type: 'image/jpeg' });
+}
+async function make(list) {
+  const my = ++run; ready = []; let bad = 0; $('sheet').hidden = false; $('shSave').hidden = true; $('shBar').hidden = false; $('shClose').textContent = 'Cancel'; $('shS').textContent = 'Keep the app open.';
+  for (let n = 0; n < list.length; n++) {
+    $('shT').textContent = list.length > 1 ? `Making ${n + 1} of ${list.length}…` : 'Making your wallpaper…'; $('shBar').firstElementChild.style.width = n / list.length * 100 + '%';
+    await new Promise(r => setTimeout(r, 0));
+    try { const f = await makeOne(list[n]); if (my !== run) return; ready.push(f); } catch (e) { bad++; }
+    if (my !== run) return;
+  }
+  $('shBar').hidden = true; offer(bad);
+}
+function offer(bad) {
+  const n = Math.min(GROUP, ready.length);
+  if (!n) { $('shT').textContent = 'Could not make the pictures'; $('shS').textContent = 'Try fewer pictures at once.'; $('shSave').hidden = true; $('shClose').textContent = 'Close'; return; }
+  $('shT').textContent = ready.length === 1 ? 'Ready' : ready.length + ' ready';
+  $('shS').innerHTML = `On the next screen tap <b>${n === 1 ? 'Save Image' : 'Save ' + n + ' Images'}</b>.` + (ready.length > GROUP ? ` They are saved ${GROUP} at a time.` : '') + (bad ? ` ${bad} could not be made.` : '');
+  $('shSave').hidden = false; $('shSave').textContent = n === 1 ? 'Save to Photos' : `Save ${n} to Photos`; $('shClose').textContent = 'Close';
+}
+$('shSave').onclick = async () => {
+  const part = ready.slice(0, GROUP);
+  if (navigator.canShare && navigator.canShare({ files: part })) {
+    try { await navigator.share({ files: part }); }
+    catch (e) { if (e.name !== 'AbortError') toast('Could not open the share screen. Tap again.'); return; }    // closed without saving: keep them ready
+  } else part.forEach((f, n) => setTimeout(() => { const a = document.createElement('a'), u = URL.createObjectURL(f); a.href = u; a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 20000); }, n * 250));
+  ready = ready.slice(part.length);
+  if (ready.length) offer(0); else { $('sheet').hidden = true; toast('Done'); }
+};
+$('shClose').onclick = () => { run++; ready = []; $('sheet').hidden = true; };
+$('saveOne').onclick = () => make([it()]); $('saveAll').onclick = () => make(items.slice());
+
+function tick() { const d = new Date(); $('cTime').textContent = d.toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit', hour12: true }).replace(/\s?[ap]m$/i, ''); $('cDate').textContent = d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }); }
+tick(); setInterval(tick, 15000);
+addEventListener('resize', () => { if (items.length) layout(); });
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>
