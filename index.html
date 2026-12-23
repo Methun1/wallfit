@@ -62,13 +62,16 @@
 <body>
 <div class="top"><h1>Wall Fit</h1><button class="pill" id="clear" hidden>Clear all</button></div>
 <input type="file" id="files" accept="image/*" multiple hidden>
+<input type="file" id="dir" webkitdirectory multiple hidden>
 
 <div class="empty" id="empty">
   <svg viewBox="0 0 190 120" aria-hidden="true"><rect x="4" y="12" width="150" height="86" rx="8" fill="#262e36"/><path d="M4 80 L48 42 L78 70 L104 48 L154 88 V90 a8 8 0 0 1 -8 8 H12 a8 8 0 0 1 -8 -8z" fill="#3c4954"/><circle cx="120" cy="34" r="9" fill="#5fd0b5"/><rect x="62" y="4" width="47" height="102" rx="9" fill="none" stroke="#5fd0b5" stroke-width="4"/></svg>
   <h2 style="margin:0">Desktop pictures, iPhone size</h2>
   <p class="muted">Add as many as you like. Each one is fitted to your screen, and you can move it before saving.</p>
   <button class="btn main" id="pick">Add pictures</button>
-  <p class="muted small" style="margin-top:14px">Pictures stay on this phone. Nothing is uploaded.</p>
+  <button class="btn" id="pickDir" style="margin-top:10px" hidden>Add a whole folder</button>
+  <p class="muted small" id="dropHint" hidden>You can also drag pictures onto this page.</p>
+  <p class="muted small" style="margin-top:14px">Your pictures stay on this device. Nothing is uploaded.</p>
 </div>
 
 <div id="editor" hidden>
@@ -81,8 +84,8 @@
   <div class="two"><button class="btn" id="saveOne">Save this</button><button class="btn main" id="saveAll"></button></div>
 </div>
 
-<div class="foot"><span class="small muted">Size</span><select id="size" aria-label="iPhone size"></select></div>
-<p class="muted small" style="text-align:center;margin:16px 0 0">Version 1</p>
+<div class="foot"><span class="small muted">iPhone size</span><select id="size" aria-label="iPhone size"></select></div>
+<p class="muted small" style="text-align:center;margin:16px 0 0">Version 2</p>
 
 <div class="sheet" id="sheet" hidden><div>
   <h2 id="shT"></h2><div class="muted small" id="shS"></div>
@@ -102,13 +105,17 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 /* ---- output size ---- */
 const DPR = window.devicePixelRatio || 1;
 const MINE = [Math.round(Math.min(screen.width, screen.height) * DPR), Math.round(Math.max(screen.width, screen.height) * DPR)];
+const PHONE = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 const SIZES = [['auto', 'This phone · ' + MINE.join(' × ')], ['1320x2868', '16/17 Pro Max'], ['1206x2622', '16 Pro, 17, 17 Pro'], ['1260x2736', 'iPhone Air'], ['1290x2796', '14/15 Pro Max, 15/16 Plus'],
   ['1179x2556', '14 Pro, 15, 15 Pro, 16'], ['1284x2778', '12/13 Pro Max, 14 Plus'], ['1170x2532', '12, 13, 14, 16e'], ['1242x2688', 'XS Max, 11 Pro Max'], ['1125x2436', 'X, XS, 11 Pro'], ['828x1792', 'XR, 11'], ['750x1334', 'SE, 8']];
-let SIZE = store.get('size', 'auto'); if (!SIZES.some(s => s[0] === SIZE)) SIZE = 'auto';
+// On a computer "this phone" would mean the computer's own screen, so it is not offered there.
+if (!PHONE) SIZES.shift();
+const SIZE0 = PHONE ? 'auto' : '828x1792';
+let SIZE = store.get('size', SIZE0); if (!SIZES.some(s => s[0] === SIZE)) SIZE = SIZE0;
 const out = () => SIZE === 'auto' ? MINE : SIZE.split('x').map(Number);
 $('size').innerHTML = SIZES.map(([v, l]) => `<option value="${v}">${v === 'auto' ? l : l + ' · ' + v.replace('x', ' × ')}</option>`).join('');
 $('size').value = SIZE;
-$('size').onchange = () => { SIZE = $('size').value; store.set('size', SIZE); items.forEach(i => { if (!i.moved) autoPlace(i); }); layout(); items.forEach(drawThumb); };
+$('size').onchange = () => { SIZE = $('size').value; store.set('size', SIZE); items.forEach(i => { if (!i.moved) i.stale = true; }); layout(); thumbs(); controls(); };
 
 /* ---- pictures ----
    px, py (0 to 1) say where the picture sits in the room it has: 0 = left/top edges together, 1 = right/bottom.
@@ -116,14 +123,14 @@ $('size').onchange = () => { SIZE = $('size').value; store.set('size', SIZE); it
 let items = [], cur = 0, showClock = true, nextId = 1;
 const load = url => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = url; });
 async function addFiles(files) {
-  const list = [...files]; if (!list.length) return;
+  const list = [...files].filter(f => /^image\//.test(f.type) || /\.(jpe?g|png|webp|heic|bmp|gif|avif)$/i.test(f.name)); if (!list.length) return files.length ? toast('No pictures found there') : undefined;
   let bad = 0; const first = items.length;
   for (let n = 0; n < list.length; n++) {
     if (list.length > 3) toast('Adding ' + (n + 1) + ' of ' + list.length + '…');
     const url = URL.createObjectURL(list[n]);
     try {
       const im = await load(url), w = im.naturalWidth, h = im.naturalHeight; if (!w || !h) throw 0;
-      const k = Math.min(1, 480 / Math.max(w, h)), small = mk(w * k, h * k); g2(small).drawImage(im, 0, 0, small.width, small.height);   // small copy: thumbnails, blur, colours
+      const k = Math.min(1, 360 / Math.max(w, h)), small = mk(w * k, h * k); g2(small).drawImage(im, 0, 0, small.width, small.height);   // small copy: thumbnails, blur, colours
       const it = { id: nextId++, url, name: (list[n].name || 'wallpaper').replace(/\.[^.]+$/, ''), w, h, small, mode: 'fill', z: 1, px: .5, py: .5, moved: false, color: edgeColor(small) };
       it.autoColor = it.color; autoPlace(it); items.push(it);
     } catch (e) { bad++; URL.revokeObjectURL(url); }
@@ -134,13 +141,19 @@ async function addFiles(files) {
 }
 $('files').onchange = () => { addFiles($('files').files).finally(() => { $('files').value = ''; }); };
 $('pick').onclick = () => $('files').click();
+$('dir').onchange = () => { addFiles($('dir').files).finally(() => { $('dir').value = ''; }); };
+$('pickDir').onclick = () => $('dir').click();
+if (!PHONE) { $('pickDir').hidden = $('dropHint').hidden = false; }
+addEventListener('dragover', e => e.preventDefault());
+addEventListener('drop', e => { e.preventDefault(); if (e.dataTransfer && e.dataTransfer.files.length) addFiles(e.dataTransfer.files); });
 
 const baseScale = (it, W, H) => it.mode === 'fill' ? Math.max(W / it.w, H / it.h) : Math.min(W / it.w, H / it.h);
 function place(it, W, H) { const s = baseScale(it, W, H) * it.z, w = it.w * s, h = it.h * s; return { s, w, h, x: (W - w) * it.px, y: (H - h) * it.py }; }
 
 // Finds the most detailed part of the picture and puts the screen there (slightly preferring the middle).
+const settle = i => { if (i.stale) autoPlace(i); return i; };      // placed again only when needed
 function autoPlace(it) {
-  it.z = 1; it.px = it.py = .5; it.moved = false;
+  it.stale = false; it.z = 1; it.px = it.py = .5; it.moved = false;
   if (it.mode !== 'fill') return;
   const [W, H] = out(), p = place(it, W, H), c = it.small, d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, w = c.width, h = c.height;
   const lum = (x, y) => { const i = (y * w + x) * 4; return d[i] * .3 + d[i + 1] * .59 + d[i + 2] * .11; };
@@ -201,7 +214,7 @@ function sharpen(c, s) {
 
 /* ---- editor ---- */
 let full = null, fullId = 0, raf = 0;
-const it = () => items[cur];
+const it = () => items[cur] && settle(items[cur]);
 function layout() {
   const [W, H] = out(), h = Math.min(innerHeight * .52, 520), w = h * W / H;
   $('phone').style.width = w + 'px'; $('phone').style.height = h + 'px'; draw();
@@ -211,7 +224,10 @@ function draw() { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => {
   const r = $('phone').getBoundingClientRect(), k = Math.min(DPR, 3);
   render($('cv'), i, fullId === i.id && full ? full : i.small, Math.round(r.width * k), Math.round(r.height * k), false);
 }); }
-function drawThumb(i) { const c = $('strip').querySelector(`[data-i="${i.id}"] canvas`); if (c) { const [W, H] = out(); render(c, i, i.small, 92, Math.round(92 * H / W), false); } }
+const inView = new Set(), byId = new Map();
+const eye = new IntersectionObserver(es => es.forEach(e => { const id = Number(e.target.dataset.i); if (e.isIntersecting) { inView.add(id); if (byId.get(id)) drawThumb(byId.get(id)); } else inView.delete(id); }), { root: $('strip'), rootMargin: '0px 400px' });
+const thumbs = () => inView.forEach(id => byId.get(id) && drawThumb(byId.get(id)));
+function drawThumb(i) { const c = inView.has(i.id) && $('strip').querySelector(`[data-i="${i.id}"] canvas`); if (c) { settle(i); const [W, H] = out(); render(c, i, i.small, 92, Math.round(92 * H / W), false); } }
 async function openItem(n) {
   cur = clamp(n, 0, items.length - 1); const i = it(); if (!i) return;
   $('strip').querySelectorAll('[data-i]').forEach(b => b.classList.toggle('on', Number(b.dataset.i) === i.id));
@@ -235,9 +251,10 @@ function refresh() {
   if (!items.length) return;
   $('strip').innerHTML = `<button class="add" id="addMore" aria-label="Add pictures">+</button>` + items.map((i, n) => `<button data-i="${i.id}" aria-label="Picture ${n + 1}"><canvas></canvas></button>`).join('');
   $('addMore').onclick = () => $('files').click();
-  $('saveAll').textContent = items.length > 1 ? 'Save all ' + items.length : 'Save to Photos'; $('saveOne').hidden = $('all').hidden = items.length < 2;
+  $('saveAll').textContent = items.length > 1 ? 'Save all ' + items.length.toLocaleString('en') : PHONE ? 'Save to Photos' : 'Save'; $('saveOne').hidden = $('all').hidden = items.length < 2;
   document.querySelector('.two').style.gridTemplateColumns = items.length > 1 ? '1fr 1fr' : '1fr';
-  layout(); items.forEach(drawThumb); openItem(cur);
+  eye.disconnect(); inView.clear(); byId.clear(); items.forEach(i => byId.set(i.id, i)); $('strip').querySelectorAll('[data-i]').forEach(b => eye.observe(b));
+  layout(); openItem(cur);
 }
 $('strip').addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b) openItem(items.findIndex(i => i.id === Number(b.dataset.i))); });
 $('modes').addEventListener('click', e => { const b = e.target.closest('[data-m]'); if (!b) return; it().mode = b.dataset.m; autoPlace(it()); changed(); });
@@ -246,7 +263,7 @@ $('colors').addEventListener('input', e => { if (e.target.type === 'color') { it
 $('colors').addEventListener('change', e => { if (e.target.type === 'color') changed(); });
 $('auto').onclick = () => { autoPlace(it()); changed(); };
 $('clk').onclick = () => { showClock = !showClock; controls(); };
-$('all').onclick = () => { const a = it(); items.forEach(i => { if (i === a) return; i.mode = a.mode; if (a.mode === 'color') i.color = a.color === a.autoColor ? i.autoColor : a.color; autoPlace(i); drawThumb(i); }); toast('Style used for all ' + items.length + ' pictures'); };
+$('all').onclick = () => { const a = it(); items.forEach(i => { if (i === a) return; i.mode = a.mode; if (a.mode === 'color') i.color = a.color === a.autoColor ? i.autoColor : a.color; i.stale = true; }); thumbs(); toast('Style used for all ' + items.length + ' pictures'); };
 $('remove').onclick = () => { URL.revokeObjectURL(it().url); items.splice(cur, 1); full = null; fullId = 0; cur = clamp(cur, 0, Math.max(0, items.length - 1)); refresh(); };
 let sure = 0;
 $('clear').onclick = () => {
@@ -277,13 +294,14 @@ ph.addEventListener('pointermove', e => {
   }
   changed(true);
 });
+ph.addEventListener('wheel', e => { if (!it()) return; e.preventDefault(); const r = ph.getBoundingClientRect(); zoomTo(it().z * Math.exp(-e.deltaY * .0015), e.clientX - r.left, e.clientY - r.top); changed(true); }, { passive: false });
 ['pointerup', 'pointercancel'].forEach(t => ph.addEventListener(t, e => { pts.delete(e.pointerId); pinch = null; }));
 
 /* ---- saving ----
    iPhone opens the share sheet only right after a tap, so the pictures are made first, then a second tap saves them. */
 const GROUP = 15; let run = 0, ready = [];
 async function makeOne(i) {
-  const [W, H] = out(), c = mk(W, H), im = await load(i.url); render(c, i, im, W, H, true);
+  settle(i); const [W, H] = out(), c = mk(W, H), im = await load(i.url); render(c, i, im, W, H, true);
   const b = await new Promise(r => c.toBlob(r, 'image/jpeg', .95)); c.width = c.height = 1;
   if (!b) throw new Error('memory');
   return new File([b], `${i.name.replace(/[^\p{L}\p{N} _-]/gu, '').trim() || 'wallpaper'}_${W}x${H}.jpg`, { type: 'image/jpeg' });
@@ -306,6 +324,7 @@ function offer(bad) {
   $('shSave').hidden = false; $('shSave').textContent = n === 1 ? 'Save to Photos' : `Save ${n} to Photos`; $('shClose').textContent = 'Close';
 }
 $('shSave').onclick = async () => {
+  if (!PHONE) { const r = retry; retry = null; $('sheet').hidden = true; if (r) saveToComputer(r); return; }
   const part = ready.slice(0, GROUP);
   if (navigator.canShare && navigator.canShare({ files: part })) {
     try { await navigator.share({ files: part }); }
@@ -315,7 +334,70 @@ $('shSave').onclick = async () => {
   if (ready.length) offer(0); else { $('sheet').hidden = true; toast('Done'); }
 };
 $('shClose').onclick = () => { run++; ready = []; $('sheet').hidden = true; };
-$('saveOne').onclick = () => make([it()]); $('saveAll').onclick = () => make(items.slice());
+
+/* ---- saving on a computer ----
+   One click: choose a folder, and every picture is written into it as soon as it is made (nothing piles up in memory).
+   Browsers that cannot write to a folder (Firefox, Safari) get ZIP files instead. */
+const nice = n => n.toLocaleString('en');
+async function saveToComputer(list) {
+  if (list.length === 1) { try { download(await makeOne(list[0])); toast('Saved to Downloads'); } catch (e) { toast('Could not make this picture'); } return; }
+  let folder = null;
+  if (window.showDirectoryPicker) {
+    try { folder = await showDirectoryPicker({ id: 'wallfit', mode: 'readwrite', startIn: 'pictures' }); }
+    catch (e) { if (e.name === 'AbortError') return; }                       // the folder window was closed
+  }
+  const my = ++run, used = new Set(), failed = []; let next = 0, done = 0, saved = 0, stop = '';
+  let zip = [], zipSize = 0, part = 0; const t0 = Date.now();
+  const flush = () => { if (!zip.length) return; part++; download(new File([zipBlob(zip)], `iPhone wallpapers ${part}.zip`, { type: 'application/zip' })); zip = []; zipSize = 0; };
+  $('sheet').hidden = false; $('shSave').hidden = true; $('shBar').hidden = false; $('shClose').textContent = 'Stop';
+  const show = () => {
+    const left = done ? (Date.now() - t0) / done * (list.length - done) / 1000 : 0;
+    $('shT').textContent = `Saving ${nice(done)} of ${nice(list.length)}`; $('shBar').firstElementChild.style.width = done / list.length * 100 + '%';
+    $('shS').textContent = (folder ? `Into the folder “${folder.name}”. ` : 'As ZIP files in Downloads. ') + 'Keep this page open.' + (done > 5 ? left > 90 ? ` About ${Math.round(left / 60)} min left.` : ` About ${Math.max(1, Math.round(left))} s left.` : '');
+  };
+  show();
+  const worker = async () => {
+    while (next < list.length && my === run && !stop) {
+      const i = list[next++];
+      try {
+        const f = await makeOne(i); if (my !== run) return;
+        let name = f.name; for (let n = 2; used.has(name.toLowerCase()); n++) name = f.name.replace(/(_\d+x\d+\.jpg)$/, ` (${n})$1`);
+        used.add(name.toLowerCase());
+        if (folder) {
+          try { const h = await folder.getFileHandle(name, { create: true }), w = await h.createWritable(); await w.write(f); await w.close(); }
+          catch (e) { if (['QuotaExceededError', 'NotAllowedError', 'NotFoundError'].includes(e.name)) stop = e.name === 'QuotaExceededError' ? 'The disk is full.' : 'The folder can no longer be written to.'; throw e; }
+        } else {
+          const buf = new Uint8Array(await f.arrayBuffer()), crc = crc32(buf); zip.push({ name, file: f, size: buf.length, crc }); zipSize += buf.length;
+          if (zipSize > 400e6 || zip.length >= 500) flush();
+        }
+        saved++;
+      } catch (e) { failed.push(i); }
+      done++; if (my === run) show();
+    }
+  };
+  await Promise.all([worker(), worker(), worker()]);
+  if (my !== run) return toast(`Stopped. ${nice(saved)} saved.`);
+  flush(); $('shBar').hidden = true; $('shClose').textContent = 'Close';
+  const rest = failed.concat(list.slice(next));
+  $('shT').textContent = `${nice(saved)} saved`;
+  $('shS').textContent = (folder ? `They are in the folder “${folder.name}”.` : 'They are in your Downloads folder.') + (rest.length ? ` ${stop} ${nice(rest.length)} could not be saved.` : '');
+  if (rest.length) { $('shSave').hidden = false; $('shSave').textContent = `Try the ${nice(rest.length)} again`; retry = rest; }
+}
+let retry = null;
+function download(f) { const a = document.createElement('a'), u = URL.createObjectURL(f); a.href = u; a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 120000); }
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(b) { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+// A plain ZIP without compression (JPEG files do not get smaller anyway).
+function zipBlob(files) {
+  const out = [], dir = []; let at = 0; const n = new Date(), time = n.getHours() << 11 | n.getMinutes() << 5 | n.getSeconds() >> 1, date = (n.getFullYear() - 1980) << 9 | (n.getMonth() + 1) << 5 | n.getDate();
+  const head = (sig, f, name) => { const c = sig === 0x02014b50, b = new Uint8Array((c ? 46 : 30) + name.length), v = new DataView(b.buffer); let o = 0; const w = x => { v.setUint16(o, x, true); o += 2; }, d = x => { v.setUint32(o, x, true); o += 4; };
+    d(sig); if (c) w(20); w(20); w(0x800); w(0); w(time); w(date); d(f.crc); d(f.size); d(f.size); w(name.length); w(0); if (c) { w(0); w(0); w(0); d(0); d(at); } b.set(name, o); return b; };
+  for (const f of files) { const name = new TextEncoder().encode(f.name); dir.push(head(0x02014b50, f, name)); const h = head(0x04034b50, f, name); out.push(h, f.file); at += h.length + f.size; }
+  const size = dir.reduce((a, b) => a + b.length, 0), e = new Uint8Array(22), v = new DataView(e.buffer); v.setUint32(0, 0x06054b50, true); v.setUint16(8, files.length, true); v.setUint16(10, files.length, true); v.setUint32(12, size, true); v.setUint32(16, at, true);
+  return new Blob([...out, ...dir, e], { type: 'application/zip' });
+}
+const save = list => PHONE ? make(list) : saveToComputer(list);
+$('saveOne').onclick = () => save([it()]); $('saveAll').onclick = () => save(items.slice());
 
 function tick() { const d = new Date(); $('cTime').textContent = d.toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit', hour12: true }).replace(/\s?[ap]m$/i, ''); $('cDate').textContent = d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }); }
 tick(); setInterval(tick, 15000);
